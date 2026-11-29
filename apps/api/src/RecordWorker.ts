@@ -1,10 +1,11 @@
-import { BadRequestError, InternalServerError, MethodNotAllowedError, NotFoundError, ServiceError } from '@rexezuge/errors';
-import { AbstractEntrypointWorker, BASE_WORKER_MESSAGES } from '@rexezuge/runtime';
+import { BadRequestError, InternalServerError, NotFoundError } from '@rexezuge/errors';
+import { createApiApp } from '@rexezuge/http/hono';
+import type { ApiApp, FamilyContext } from '@rexezuge/http/hono';
+import { AbstractEntrypointWorker, BASE_WORKER_MESSAGES, createLogger } from '@rexezuge/runtime';
 import { decodeBase64ToText, extractRecordKey, MAX_KV_KEY_BYTES } from '@record-provider/record-core';
 import type { RecordKeyFailureReason } from '@record-provider/record-core';
 
 const ALLOWED_METHOD = 'GET';
-const NO_STORE = 'no-store';
 const PLAIN_TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
 
 /**
@@ -22,54 +23,61 @@ const RECORD_KEY_FAILURE_MESSAGES = {
 /**
  * `GET /<record-path>` — read one base64-encoded record.
  *
- * The boundary is here rather than per-check: every refusal below is thrown and
- * mapped to the family's `Exception` envelope in one place, and `Cache-Control:
- * no-store` lands on every response — including the one an unexpected throw
- * produces, which is the gap the previous shape of this worker left open.
+ * The HTTP surface is the kit's `createApiApp`: the request id, the security
+ * headers, the method guard (`GET` only, `405` otherwise) and the error
+ * boundary that maps every throw below to the family `Exception` envelope. This
+ * is a catch-all text endpoint, not a JSON API, so it is registered as one
+ * wildcard route rather than as an `@rexezuge/contracts` endpoint (a contract
+ * names its path parameters and answers JSON).
  */
 class RecordProviderWorker extends AbstractEntrypointWorker {
-  protected async onRequest(request: Request, env: Env): Promise<Response> {
-    try {
-      return await this.getRecord(request, env);
-    } catch (error: unknown) {
-      const serviceError = ServiceError.from(error);
-      if (serviceError.status >= 500) {
-        // Logged rather than returned: a 5xx message is for operators, and
-        // `toErrorResponse` substitutes the generic one for the client.
+  private readonly app: ApiApp<Env> = createApiApp<Env>({
+    logger: (env) => createLogger('api', 'Rexezuge-CloudflareWorkers/Records-Provider', env),
+    // Every path is a record path, so `/docs` and `/openapi.json` must not shadow one.
+    docs: false,
+    // Every response of this worker, success or refusal, is a record read: none may be cached.
+    sensitivePaths: [() => true],
+    hardening: { methods: [ALLOWED_METHOD] },
+    errors: {
+      // A 5xx message is for operators: the kit masks it for the client and the raw cause goes here.
+      reportUnhandled: (error) => {
         this.reportUnhandled(BASE_WORKER_MESSAGES.fetch, error);
-      }
-      return errorResponse(serviceError);
+      },
+    },
+    routes: (app) => {
+      app.get('/*', (c: FamilyContext<Env>) => getRecord(c));
+    },
+  });
+
+  protected async onRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const response = await this.app.fetch(request, env, ctx);
+    // TODO(sdk): the method guard's 405 carries no `Allow` header (RFC 9110 requires one); `hardening.methods` should add `Allow: <methods>`.
+    if (response.status !== 405) {
+      return response;
     }
+    const headers = new Headers(response.headers);
+    headers.set('Allow', ALLOWED_METHOD);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
   protected onScheduled(): Promise<void> {
     // This worker declares no cron triggers; the platform never dispatches here.
     return Promise.resolve();
   }
+}
 
-  private async getRecord(request: Request, env: Env): Promise<Response> {
-    if (request.method !== ALLOWED_METHOD) {
-      throw new MethodNotAllowedError(`Record paths are read-only; only ${ALLOWED_METHOD} is supported.`);
-    }
-
-    const key = extractRecordKey(new URL(request.url).pathname);
-    if (!key.ok) {
-      throw new BadRequestError(RECORD_KEY_FAILURE_MESSAGES[key.error]);
-    }
-
-    const storedValue = await env.RECORD_CACHE.get(key.value);
-    if (storedValue === null) {
-      throw new NotFoundError('No record is stored under this path.');
-    }
-
-    return new Response(decodeStoredRecord(storedValue), {
-      status: 200,
-      headers: {
-        'Content-Type': PLAIN_TEXT_CONTENT_TYPE,
-        'Cache-Control': NO_STORE,
-      },
-    });
+async function getRecord(c: FamilyContext<Env>): Promise<Response> {
+  const key = extractRecordKey(new URL(c.req.url).pathname);
+  if (!key.ok) {
+    throw new BadRequestError(RECORD_KEY_FAILURE_MESSAGES[key.error]);
   }
+
+  const storedValue = await c.env.RECORD_CACHE.get(key.value);
+  if (storedValue === null) {
+    throw new NotFoundError('No record is stored under this path.');
+  }
+
+  return new Response(decodeStoredRecord(storedValue), { status: 200, headers: { 'Content-Type': PLAIN_TEXT_CONTENT_TYPE } });
 }
 
 /**
@@ -83,19 +91,6 @@ function decodeStoredRecord(storedValue: string): string {
   } catch (cause: unknown) {
     throw new InternalServerError('The stored record is not valid base64-encoded UTF-8 text.', { cause });
   }
-}
-
-/**
- * The family envelope, plus the two headers that apply to every response: the
- * cache directive, and the `Allow` header a 405 owes its caller.
- */
-function errorResponse(serviceError: ServiceError): Response {
-  const { status, body } = serviceError.toErrorResponse();
-  const headers = new Headers({ 'Cache-Control': NO_STORE });
-  if (status === 405) {
-    headers.set('Allow', ALLOWED_METHOD);
-  }
-  return Response.json(body, { status, headers });
 }
 
 export { RecordProviderWorker };

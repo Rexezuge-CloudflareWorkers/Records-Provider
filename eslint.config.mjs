@@ -1,27 +1,19 @@
 /**
- * The repo lint config, assembled from the kit factory plus this repo's deltas.
+ * The repo lint config, assembled from the kit factory.
  *
  * `defineRepoLintConfig` (from `@rexezuge/tooling`) owns the plugin set, the
  * family's layered boundary table and the dynamic-`import()` guard generated
- * from that table. The deltas below are the two layers this repo's layout adds
- * to it: `record-core` is its zero-dependency base, and the worker app must not
- * reach itself by package name.
+ * from that table. The layers (`record-core` is the zero-dependency base; the
+ * worker app may import it) come from `.rexezuge.jsonc`, so there is no delta.
  */
 import { defineRepoLintConfig } from '@rexezuge/tooling/eslint';
 
-export default defineRepoLintConfig({
+const config = defineRepoLintConfig({
   scope: '@record-provider',
   tsconfigRootDir: import.meta.dirname,
-  extraLayers: [
-    {
-      dir: 'packages/record-core',
-      ban: ['@record-provider/*'],
-      message: 'record-core must not import from other @record-provider packages — it is a zero-dependency base layer',
-    },
-    {
-      dir: 'apps/record-provider',
-      ban: ['@record-provider/record-provider'],
-      message: 'apps/record-provider must not self-import via package name; import its own source relatively',
-    },
-  ],
 });
+
+// TODO(sdk): a manifest with no `browser` layer and no `features.web` makes the factory emit the browser-globals
+// block with `files: []`, which ESLint rejects ("Expected value to be a non-empty array"). The factory should omit
+// the block when `browserDirs` is empty; until then drop it here.
+export default config.filter((entry) => entry.files === undefined || entry.files.length > 0);

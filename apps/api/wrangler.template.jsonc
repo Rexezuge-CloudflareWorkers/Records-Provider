@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "records-provider",
-  "main": "apps/record-provider/src/index.ts",
+  "main": "apps/api/src/index.ts",
   "compatibility_date": "2025-11-29",
   "compatibility_flags": [],
   "preview_urls": false,

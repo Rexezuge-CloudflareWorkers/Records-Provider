@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import worker from '@record-provider/record-provider';
+import worker from '@record-provider/api';
 import { encodeTextToBase64 } from '@record-provider/record-core';
 
 /**
@@ -111,7 +111,8 @@ describe('Record worker', () => {
       Exception: { Type: 'InternalServerError', Message: MASKED_SERVER_MESSAGE },
     });
     // A 5xx is the operator's signal: the raw cause is logged, not returned.
-    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    // Two lines: the kit's static one, and `reportUnhandled`'s with the cause.
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
   });
 
   it('returns a masked 500 when the KV read rejects', async () => {
@@ -124,7 +125,9 @@ describe('Record worker', () => {
     expect(await response.json()).toEqual({
       Exception: { Type: 'InternalError', Message: MASKED_SERVER_MESSAGE },
     });
-    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
+    // The kit's own line is static: it never carries the caught value.
+    expect(JSON.stringify(consoleErrorSpy.mock.calls[0])).not.toContain('KV is unreachable');
   });
 
   it('returns 405 for non-GET methods with an Allow header', async () => {
@@ -134,11 +137,28 @@ describe('Record worker', () => {
       expect(response.status).toBe(405);
       expect(response.headers.get('Allow')).toBe('GET');
       expect(response.headers.get('Cache-Control')).toBe('no-store');
-      expect(await response.json()).toEqual({
-        Exception: { Type: 'MethodNotAllowed', Message: 'Record paths are read-only; only GET is supported.' },
-      });
+      // A HEAD response has no body by definition.
+      if (method !== 'HEAD') {
+        expect(await response.json()).toEqual({
+          Exception: { Type: 'MethodNotAllowed', Message: 'The requested method is not allowed for this resource.' },
+        });
+      }
       expect(env.RECORD_CACHE.get).not.toHaveBeenCalled();
     }
+  });
+
+  it('serves record paths that would be the docs pages elsewhere', async () => {
+    const env = createEnv(encodeTextToBase64('not docs'));
+    for (const path of ['/docs', '/openapi.json']) {
+      const response = await worker.fetch(getRequest(path), env, createContext());
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('not docs');
+    }
+  });
+
+  it('stamps a request id on every response', async () => {
+    const response = await worker.fetch(getRequest('/aaaa'), createEnv(null), createContext());
+    expect(response.headers.get('X-Request-Id')).toBeTruthy();
   });
 
   it('resolves the scheduled path without work or retries', async () => {
