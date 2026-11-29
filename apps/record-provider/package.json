@@ -8,8 +8,8 @@
   },
   "dependencies": {
     "@record-provider/record-core": "workspace:*",
-    "@rexezuge/errors": "1.9.4",
-    "@rexezuge/runtime": "1.9.4"
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/runtime": "catalog:"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
