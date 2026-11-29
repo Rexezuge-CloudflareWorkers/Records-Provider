@@ -49,15 +49,8 @@ class RecordProviderWorker extends AbstractEntrypointWorker {
     },
   });
 
-  protected async onRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const response = await this.app.fetch(request, env, ctx);
-    // TODO(sdk): the method guard's 405 carries no `Allow` header (RFC 9110 requires one); `hardening.methods` should add `Allow: <methods>`.
-    if (response.status !== 405) {
-      return response;
-    }
-    const headers = new Headers(response.headers);
-    headers.set('Allow', ALLOWED_METHOD);
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  protected onRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return Promise.resolve(this.app.fetch(request, env, ctx));
   }
 
   protected onScheduled(): Promise<void> {
