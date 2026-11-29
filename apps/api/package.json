@@ -1,5 +1,5 @@
 {
-  "name": "@record-provider/record-provider",
+  "name": "@record-provider/api",
   "version": "1.0.0",
   "private": true,
   "main": "src/index.ts",
@@ -8,8 +8,12 @@
   },
   "dependencies": {
     "@record-provider/record-core": "workspace:*",
-    "@rexezuge/errors": "1.9.4",
-    "@rexezuge/runtime": "1.9.4"
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/http": "catalog:",
+    "@rexezuge/runtime": "catalog:",
+    "chanfana": "3.4.2",
+    "hono": "4.13.16",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

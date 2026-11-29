@@ -10,7 +10,7 @@ Record-Provider is a minimal Cloudflare Worker that serves records from a single
 - Trailing slashes are normalized (`/aaaa/bbbb/` → `aaaa/bbbb`). Query strings are ignored.
 - `/` or empty path → `400`. Bad `%`-encoding or key bytes `>512` → `400`.
 - KV miss → `404`. Corrupt base64 / non-UTF-8 bytes → `500`, message masked.
-- Non-`GET` → `405` + `Allow: GET`.
+- Non-`GET` (including `HEAD`) → `405` + `Allow: GET`.
 - Errors carry the shared `{"Exception":{"Type","Message"}}` envelope.
 - Responses set `Cache-Control: no-store`.
 
@@ -18,7 +18,7 @@ Record-Provider is a minimal Cloudflare Worker that serves records from a single
 
 - KV namespace binding: `RECORD_CACHE`
 
-Copy `apps/record-provider/wrangler.template.jsonc` to `wrangler.jsonc` (or let CI generate it with `pnpm run prepare-config`) and fill in the KV namespace id.
+Copy `apps/api/wrangler.template.jsonc` to `wrangler.jsonc` (or let CI generate it with `pnpm run prepare-config`) and fill in the KV namespace id.
 
 Create the namespace before deploy:
 

@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/@rexezuge/tooling/schema/manifest.schema.json",
+  "name": "records-provider",
+  "scope": "@record-provider",
+  "features": {
+    // RECORD_CACHE predates the kit's `<worker>-<binding>` naming, so its namespace is named explicitly.
+    "kv": { "bindings": ["RECORD_CACHE"], "namespaceNames": { "RECORD_CACHE": "record-provider-record-cache" } },
+  },
+  "layers": [
+    { "name": "record-core", "dir": "packages/record-core", "mayImport": [], "package": "record-core" },
+    { "name": "api", "dir": "apps/api", "mayImport": ["record-core"], "http": true },
+  ],
+  "quality": {
+    "coverage": { "lines": 100, "branches": 100, "functions": 100, "statements": 100 },
+  },
+}

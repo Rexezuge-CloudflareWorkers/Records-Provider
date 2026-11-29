@@ -5,10 +5,10 @@
     "paths": {
       "@record-provider/record-core": ["../packages/record-core/src"],
       "@record-provider/record-core/*": ["../packages/record-core/src/*"],
-      "@record-provider/record-provider": ["../apps/record-provider/src"],
-      "@record-provider/record-provider/*": ["../apps/record-provider/src/*"]
+      "@record-provider/api": ["../apps/api/src"],
+      "@record-provider/api/*": ["../apps/api/src/*"]
     }
   },
-  "include": ["../worker-configuration.d.ts", "../apps/record-provider/src/types.d.ts", "./**/*.ts"],
+  "include": ["../worker-configuration.d.ts", "../apps/api/src/types.d.ts", "./**/*.ts"],
   "exclude": ["node_modules"]
 }

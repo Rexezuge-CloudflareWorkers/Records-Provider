@@ -1,0 +1,5 @@
+{
+  "extends": "@rexezuge/tooling/tsconfig/worker.json",
+  "include": ["../../worker-configuration.d.ts", "src/**/*.ts"],
+  "exclude": ["node_modules"]
+}
